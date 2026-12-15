@@ -18,23 +18,16 @@ GameLog Guard 围绕登录、战斗结算、抽卡、充值四类游戏行为日
 - 自动化：Pytest、JUnit XML、pytest-html 和 GitHub Actions 定时任务。
 
 ## 架构
-flowchart LR
-    A[模拟客户端日志生成器] --> B[Kafka / 本地队列]
-    B --> C[QA Consumer 最近 N 条抽样]
-    C --> D[YAML 契约校验]
-    B --> E[Parquet 离线明细]
-    E --> F[小时/日汇总]
-    E --> G[充值订单对照]
-    D --> H[实时 JSON]
-    F --> I[DuckDB SQL 全量校验]
-    G --> I
-    I --> J[离线 JSON]
-    H --> K[发布门禁]
-    J --> K
-    E --> L[统计异常检测]
-    K --> M[统一 HTML 报告]
-    L --> M
-```
+
+<p align="center">
+  <img src="docs/images/architecture.svg" alt="GameLog Guard 全链路数据质量架构图" width="100%">
+</p>
+
+架构按三个层次组织：
+
+- 实时链路：从 Kafka 或本地队列抽样最近 N 条消息，执行 YAML 契约校验，输出实时 JSON。
+- 离线链路：落 Parquet 明细，生成小时、日汇总和订单对照，再用 DuckDB SQL 执行全量校验。
+- 质量决策：实时与离线结果汇入发布门禁，统计异常作为补充告警，最终统一生成 HTML 报告。
 
 ## 快速开始
 

@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 620" role="img" aria-labelledby="title desc">
+  <title id="title">GameLog Guard 全链路数据质量架构</title>
+  <desc id="desc">游戏行为日志从生成器进入 Kafka 或本地队列，分流到实时契约校验和离线 Parquet 数仓，最终汇入发布门禁与统一 HTML 报告。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#74859a"/>
+    </marker>
+    <style>
+      .lane-title { font: 700 13px "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #536277; letter-spacing: .08em; }
+      .node-title { font: 700 14px "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #172b42; }
+      .node-subtitle { font: 12px "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #63748a; }
+      .node-title-light { font: 700 14px "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #ffffff; }
+      .node-subtitle-light { font: 12px "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #dce8f3; }
+      .edge { fill: none; stroke: #74859a; stroke-width: 1.6; marker-end: url(#arrow); }
+      .lane-label { font: 700 11px "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; letter-spacing: .08em; }
+    </style>
+  </defs>
+
+  <rect width="1180" height="620" rx="12" fill="#f6f8fb"/>
+
+  <rect x="24" y="48" width="1132" height="164" rx="10" fill="#f8fbfd" stroke="#d7e5ee"/>
+  <rect x="24" y="228" width="1132" height="180" rx="10" fill="#f8fbf8" stroke="#dbe8df"/>
+  <rect x="24" y="424" width="1132" height="168" rx="10" fill="#fbfaf7" stroke="#e6e0d4"/>
+
+  <text x="44" y="72" class="lane-title">实时链路</text>
+  <text x="44" y="252" class="lane-title">离线链路</text>
+  <text x="44" y="448" class="lane-title">质量决策与报告</text>
+
+  <g id="source">
+    <rect x="48" y="268" width="170" height="78" rx="8" fill="#16324f"/>
+    <text x="133" y="300" text-anchor="middle" class="node-title-light">模拟客户端</text>
+    <text x="133" y="321" text-anchor="middle" class="node-subtitle-light">日志生成器</text>
+  </g>
+
+  <g id="queue">
+    <rect x="252" y="268" width="178" height="78" rx="8" fill="#1d4f73"/>
+    <text x="341" y="300" text-anchor="middle" class="node-title-light">Kafka / 本地队列</text>
+    <text x="341" y="321" text-anchor="middle" class="node-subtitle-light">game_behavior_log</text>
+  </g>
+
+  <g id="consumer">
+    <rect x="470" y="84" width="200" height="68" rx="8" fill="#e8f3fa" stroke="#7fa9c4"/>
+    <text x="570" y="112" text-anchor="middle" class="node-title">QA Consumer</text>
+    <text x="570" y="132" text-anchor="middle" class="node-subtitle">最近 N 条抽样</text>
+  </g>
+
+  <g id="contract">
+    <rect x="720" y="84" width="190" height="68" rx="8" fill="#e8f3fa" stroke="#7fa9c4"/>
+    <text x="815" y="112" text-anchor="middle" class="node-title">YAML 契约校验</text>
+    <text x="815" y="132" text-anchor="middle" class="node-subtitle">Schema / 枚举 / 时间窗口</text>
+  </g>
+
+  <g id="realtime-json">
+    <rect x="960" y="84" width="160" height="68" rx="8" fill="#dceef8" stroke="#72a2c2"/>
+    <text x="1040" y="112" text-anchor="middle" class="node-title">实时 JSON</text>
+    <text x="1040" y="132" text-anchor="middle" class="node-subtitle">差异与失败率</text>
+  </g>
+
+  <g id="parquet">
+    <rect x="470" y="274" width="200" height="80" rx="8" fill="#eaf5ee" stroke="#85b29a"/>
+    <text x="570" y="304" text-anchor="middle" class="node-title">Parquet 离线明细</text>
+    <text x="570" y="325" text-anchor="middle" class="node-subtitle">fact_game_events</text>
+  </g>
+
+  <g id="summary">
+    <rect x="710" y="240" width="180" height="58" rx="8" fill="#eef8f1" stroke="#93b9a3"/>
+    <text x="800" y="264" text-anchor="middle" class="node-title">小时 / 日汇总</text>
+    <text x="800" y="283" text-anchor="middle" class="node-subtitle">核心指标</text>
+  </g>
+
+  <g id="orders">
+    <rect x="710" y="320" width="180" height="58" rx="8" fill="#eef8f1" stroke="#93b9a3"/>
+    <text x="800" y="344" text-anchor="middle" class="node-title">充值订单对照</text>
+    <text x="800" y="363" text-anchor="middle" class="node-subtitle">金额与订单口径</text>
+  </g>
+
+  <g id="offline-sql">
+    <rect x="930" y="266" width="190" height="80" rx="8" fill="#eaf5ee" stroke="#85b29a"/>
+    <text x="1025" y="296" text-anchor="middle" class="node-title">DuckDB SQL</text>
+    <text x="1025" y="317" text-anchor="middle" class="node-subtitle">全量一致性校验</text>
+  </g>
+
+  <g id="offline-json">
+    <rect x="930" y="358" width="190" height="58" rx="8" fill="#dff1e6" stroke="#79a98c"/>
+    <text x="1025" y="382" text-anchor="middle" class="node-title">离线 JSON</text>
+    <text x="1025" y="401" text-anchor="middle" class="node-subtitle">检查项与差异样例</text>
+  </g>
+
+  <g id="anomaly">
+    <rect x="470" y="470" width="200" height="68" rx="8" fill="#fff6dd" stroke="#d5a94c"/>
+    <text x="570" y="498" text-anchor="middle" class="node-title">统计异常检测</text>
+    <text x="570" y="518" text-anchor="middle" class="node-subtitle">3σ / 移动平均</text>
+  </g>
+
+  <g id="gate">
+    <rect x="710" y="470" width="200" height="68" rx="8" fill="#fff0d9" stroke="#d39a36"/>
+    <text x="810" y="498" text-anchor="middle" class="node-title">发布门禁</text>
+    <text x="810" y="518" text-anchor="middle" class="node-subtitle">fatal / warning / pass</text>
+  </g>
+
+  <g id="report">
+    <rect x="960" y="470" width="160" height="68" rx="8" fill="#1e6b54"/>
+    <text x="1040" y="498" text-anchor="middle" class="node-title-light">统一 HTML 报告</text>
+    <text x="1040" y="518" text-anchor="middle" class="node-subtitle-light">可定位、可复盘</text>
+  </g>
+
+  <path class="edge" d="M218 307 H252"/>
+  <path class="edge" d="M341 268 V118 H470"/>
+  <path class="edge" d="M341 346 V314 H470"/>
+  <path class="edge" d="M670 118 H720"/>
+  <path class="edge" d="M910 118 H960"/>
+
+  <path class="edge" d="M670 312 H690 V269 H710"/>
+  <path class="edge" d="M670 325 H690 V349 H710"/>
+  <path class="edge" d="M890 269 H910 V294 H930"/>
+  <path class="edge" d="M890 349 H910 V318 H930"/>
+  <path class="edge" d="M1025 346 V358"/>
+
+  <path class="edge" d="M570 354 V470"/>
+  <path class="edge" d="M1120 152 H1148 V504 H910"/>
+  <path class="edge" d="M1025 416 V450 H810 V470"/>
+  <path class="edge" d="M910 504 H960"/>
+  <path class="edge" d="M570 538 V592 H1040 V538"/>
+
+  <text x="398" y="250" class="lane-label" fill="#52738a">分流</text>
+</svg>
