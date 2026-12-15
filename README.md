@@ -18,8 +18,6 @@ GameLog Guard 围绕登录、战斗结算、抽卡、充值四类游戏行为日
 - 自动化：Pytest、JUnit XML、pytest-html 和 GitHub Actions 定时任务。
 
 ## 架构
-
-```mermaid
 flowchart LR
     A[模拟客户端日志生成器] --> B[Kafka / 本地队列]
     B --> C[QA Consumer 最近 N 条抽样]
