@@ -1,0 +1,197 @@
+version: 1
+
+checks:
+  - name: event_id_unique
+    severity: fatal
+    dimension: 唯一性
+    description: event_id 在按天分区内不得重复
+    sql: |
+      SELECT event_id, event_date, COUNT(*) AS duplicate_count
+      FROM read_parquet('{{raw_events}}')
+      WHERE event_id IS NOT NULL
+      GROUP BY event_id, event_date
+      HAVING COUNT(*) > 1
+      ORDER BY duplicate_count DESC
+      LIMIT 50
+
+  - name: business_key_unique
+    severity: fatal
+    dimension: 唯一性
+    description: player_id + server_ts + event_type 去重计数应等于原始行数
+    sql: |
+      SELECT player_id, server_ts, event_type, event_date, COUNT(*) AS duplicate_count
+      FROM read_parquet('{{raw_events}}')
+      WHERE player_id IS NOT NULL
+        AND server_ts IS NOT NULL
+        AND event_type IS NOT NULL
+      GROUP BY player_id, server_ts, event_type, event_date
+      HAVING COUNT(*) > 1
+      ORDER BY duplicate_count DESC
+      LIMIT 50
+
+  - name: required_fields_complete
+    severity: fatal
+    dimension: 完整性
+    description: 核心字段不得为空
+    sql: |
+      SELECT event_id, event_type,
+             event_id IS NULL OR trim(CAST(event_id AS VARCHAR)) = '' AS missing_event_id,
+             player_id IS NULL OR trim(CAST(player_id AS VARCHAR)) = '' AS missing_player_id,
+             server_ts IS NULL AS missing_server_ts,
+             event_type IS NULL OR trim(CAST(event_type AS VARCHAR)) = '' AS missing_event_type,
+             server_id IS NULL OR trim(CAST(server_id AS VARCHAR)) = '' AS missing_server_id
+      FROM read_parquet('{{raw_events}}')
+      WHERE event_id IS NULL OR trim(CAST(event_id AS VARCHAR)) = ''
+         OR player_id IS NULL OR trim(CAST(player_id AS VARCHAR)) = ''
+         OR server_ts IS NULL
+         OR event_type IS NULL OR trim(CAST(event_type AS VARCHAR)) = ''
+         OR server_id IS NULL OR trim(CAST(server_id AS VARCHAR)) = ''
+      LIMIT 50
+
+  - name: timestamp_parseable
+    severity: fatal
+    dimension: 时间戳合理性
+    description: server_ts 必须能够转换为合法日期分区
+    sql: |
+      SELECT event_id, server_ts
+      FROM read_parquet('{{raw_events}}')
+      WHERE server_ts IS NULL OR event_date IS NULL
+      LIMIT 50
+
+  - name: timestamp_reasonable
+    severity: fatal
+    dimension: 时间戳合理性
+    description: 全量数据不得出现明显未来时间或超过 24 小时的过期时间
+    sql: |
+      SELECT event_id, server_ts
+      FROM read_parquet('{{raw_events}}')
+      WHERE server_ts > now() + INTERVAL 30 SECOND
+         OR server_ts < now() - INTERVAL 24 HOUR
+      LIMIT 50
+
+  - name: event_specific_fields_complete
+    severity: fatal
+    dimension: 完整性
+    description: 登录、战斗、抽卡和充值事件专属字段不得缺失
+    sql: |
+      SELECT event_id, event_type, session_id, battle_id, gacha_pool_id, order_id
+      FROM read_parquet('{{raw_events}}')
+      WHERE (event_type = 'login' AND (
+               session_id IS NULL OR trim(CAST(session_id AS VARCHAR)) = ''
+               OR login_channel IS NULL OR trim(CAST(login_channel AS VARCHAR)) = ''
+             ))
+         OR (event_type = 'battle' AND (
+               battle_id IS NULL OR trim(CAST(battle_id AS VARCHAR)) = ''
+               OR battle_duration_sec IS NULL
+             ))
+         OR (event_type = 'gacha' AND (
+               gacha_pool_id IS NULL OR trim(CAST(gacha_pool_id AS VARCHAR)) = ''
+               OR gacha_count IS NULL
+             ))
+         OR (event_type = 'recharge' AND (
+               order_id IS NULL OR trim(CAST(order_id AS VARCHAR)) = ''
+               OR pay_amount IS NULL
+             ))
+      LIMIT 50
+
+  - name: realtime_events_persisted
+    severity: fatal
+    dimension: 完整性
+    description: 已发布到实时 Topic 的 event_id 应存在于离线落表中
+    sql: |
+      SELECT source.event_id, source.event_type, source.server_ts
+      FROM read_parquet('{{source_events}}') AS source
+      LEFT JOIN read_parquet('{{raw_events}}') AS offline
+        ON source.event_id = offline.event_id
+      WHERE source.event_id IS NOT NULL
+        AND offline.event_id IS NULL
+        AND CAST(source.server_ts AS TIMESTAMPTZ) < now() - INTERVAL 15 MINUTE
+      LIMIT 50
+
+  - name: hourly_login_consistency
+    severity: fatal
+    dimension: 一致性
+    description: 离线小时聚合 login_count 与 Kafka 源快照偏差应小于 0.1%
+    sql: |
+      WITH source AS (
+        SELECT date_trunc('hour', CAST(server_ts AS TIMESTAMPTZ)) AS hour_bucket,
+               COUNT(*) FILTER (WHERE event_type = 'login') AS source_login
+        FROM read_parquet('{{source_events}}')
+        WHERE server_ts IS NOT NULL
+        GROUP BY 1
+      ),
+      offline AS (
+        SELECT CAST(hour_bucket AS TIMESTAMPTZ) AS hour_bucket,
+               login_count
+        FROM read_parquet('{{hourly_metrics}}')
+      )
+      SELECT COALESCE(source.hour_bucket, offline.hour_bucket) AS hour_bucket,
+             source.source_login,
+             offline.login_count,
+             COALESCE(source.source_login, 0) - COALESCE(offline.login_count, 0) AS delta
+      FROM source
+      FULL OUTER JOIN offline USING (hour_bucket)
+      WHERE ABS(COALESCE(source.source_login, 0) - COALESCE(offline.login_count, 0))
+            > GREATEST(1, CEIL(0.001 * GREATEST(COALESCE(source.source_login, 0), 1)))
+      LIMIT 50
+
+  - name: recharge_amount_consistency
+    severity: fatal
+    dimension: 准确性
+    description: 充值事件 pay_amount 日汇总应与订单表 SUM(amount) 对齐
+    sql: |
+      WITH event_amount AS (
+        SELECT event_date,
+               SUM(CAST(pay_amount AS DOUBLE)) AS amount
+        FROM read_parquet('{{raw_events}}')
+        WHERE event_type = 'recharge' AND pay_amount IS NOT NULL
+        GROUP BY event_date
+      ),
+      order_amount AS (
+        SELECT order_date,
+               SUM(CAST(amount AS DOUBLE)) AS amount
+        FROM read_parquet('{{recharge_orders}}')
+        GROUP BY order_date
+      )
+      SELECT COALESCE(event_amount.event_date, order_amount.order_date) AS metric_date,
+             event_amount.amount AS event_amount,
+             order_amount.amount AS order_amount,
+             COALESCE(event_amount.amount, 0) - COALESCE(order_amount.amount, 0) AS delta
+      FROM event_amount
+      FULL OUTER JOIN order_amount
+        ON event_amount.event_date = order_amount.order_date
+      WHERE ABS(COALESCE(event_amount.amount, 0) - COALESCE(order_amount.amount, 0)) > 0.01
+      LIMIT 50
+
+  - name: event_type_enum
+    severity: fatal
+    dimension: 枚举有效性
+    description: event_type 必须属于契约定义的事件类型
+    sql: |
+      SELECT event_id, event_type
+      FROM read_parquet('{{raw_events}}')
+      WHERE event_type NOT IN ({{allowed_event_types_sql}})
+      LIMIT 50
+
+  - name: server_id_allowed
+    severity: fatal
+    dimension: 服务器合法性
+    description: server_id 必须属于合法服务器列表
+    sql: |
+      SELECT event_id, server_id
+      FROM read_parquet('{{raw_events}}')
+      WHERE server_id NOT IN ({{allowed_servers_sql}})
+      LIMIT 50
+
+  - name: business_range
+    severity: fatal
+    dimension: 业务口径
+    description: 抽卡次数、战斗时长、充值金额必须落在业务允许区间
+    sql: |
+      SELECT event_id, event_type, gacha_count, battle_duration_sec, pay_amount
+      FROM read_parquet('{{raw_events}}')
+      WHERE (event_type = 'gacha' AND (gacha_count < 1 OR gacha_count > 100))
+         OR (event_type = 'battle' AND (battle_duration_sec < 1 OR battle_duration_sec > 7199))
+         OR (event_type = 'recharge' AND (pay_amount <= 0 OR pay_amount IS NULL))
+      LIMIT 50
+

@@ -1,0 +1,65 @@
+name: Realtime Contract Quality
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  realtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run automated tests
+        run: |
+          mkdir -p reports
+          pytest -q \
+            --junitxml=reports/junit.xml \
+            --html=reports/pytest.html \
+            --self-contained-html
+
+      - name: Generate and publish sample events
+        run: |
+          gamelog-guard generate \
+            --count 1000 \
+            --anomaly-rate 0.02 \
+            --seed 42 \
+            --output-dir .ci/realtime/data
+          gamelog-guard publish \
+            --input .ci/realtime/data/raw_events.jsonl \
+            --queue .ci/realtime/data/queue/game_behavior_log.jsonl \
+            --snapshot .ci/realtime/data/queue/source_events.parquet
+
+      - name: Enforce realtime contract gate
+        run: |
+          gamelog-guard realtime \
+            --input .ci/realtime/data/queue/game_behavior_log.jsonl \
+            --sample-size 300 \
+            --output .ci/realtime/reports/realtime.json \
+            --fail-on-gate
+
+      - name: Upload realtime quality artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: realtime-quality
+          path: |
+            .ci/realtime/reports
+            reports
+          if-no-files-found: warn
+

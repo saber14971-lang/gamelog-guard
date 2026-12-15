@@ -1,0 +1,54 @@
+name: Daily Offline Quality Gate
+
+on:
+  schedule:
+    - cron: "17 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run automated tests
+        run: |
+          mkdir -p reports
+          pytest -q \
+            --junitxml=reports/junit.xml \
+            --html=reports/pytest.html \
+            --self-contained-html
+
+      - name: Run daily end-to-end quality gate
+        run: |
+          gamelog-guard demo \
+            --work-dir .ci/daily \
+            --count 1000 \
+            --anomaly-rate 0 \
+            --sample-size 500 \
+            --fail-on-gate
+
+      - name: Upload daily quality artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-quality-${{ github.run_id }}
+          path: |
+            .ci/daily/reports
+            reports
+          if-no-files-found: warn
+

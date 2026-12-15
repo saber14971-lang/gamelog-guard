@@ -1,0 +1,130 @@
+version: 1
+topic: game_behavior_log
+
+sample:
+  default_size: 200
+
+quality_gate:
+  max_fatal_event_ratio: 0.05
+  max_warning_event_ratio: 0.20
+
+servers:
+  - cn-east-1
+  - cn-east-2
+  - cn-south-1
+  - ap-southeast-1
+
+event_types:
+  login:
+    required:
+      - session_id
+      - login_channel
+      - is_new_user
+    rules:
+      - field: login_channel
+        type: string
+        allowed: [apple, google, guest, steam]
+        severity: warning
+  battle:
+    required:
+      - battle_id
+      - battle_duration_sec
+      - battle_result
+      - dungeon_id
+    rules:
+      - field: battle_result
+        type: string
+        allowed: [win, lose, abandon]
+        severity: warning
+  gacha:
+    required:
+      - gacha_pool_id
+      - gacha_count
+      - gacha_cost
+      - item_rarity
+    rules:
+      - field: item_rarity
+        type: string
+        allowed: [R, SR, SSR, UR]
+        severity: warning
+  recharge:
+    required:
+      - order_id
+      - pay_amount
+      - currency
+      - product_id
+    rules:
+      - field: currency
+        type: string
+        allowed: [CNY, USD, JPY]
+        severity: warning
+
+fields:
+  event_id:
+    type: string
+    required: true
+    pattern: "^[A-Za-z0-9_-]+$"
+  player_id:
+    type: string
+    required: true
+    pattern: "^P[0-9]{6,10}$"
+  event_type:
+    type: string
+    required: true
+  server_ts:
+    type: timestamp
+    required: true
+    max_future_seconds: 30
+    max_past_hours: 24
+  server_id:
+    type: string
+    required: true
+  client_version:
+    type: string
+    required: true
+    pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+  platform:
+    type: string
+    required: true
+    allowed: [ios, android, pc]
+  level:
+    type: integer
+    required: true
+    min: 1
+    max: 100
+  session_id:
+    type: string
+  login_channel:
+    type: string
+  is_new_user:
+    type: boolean
+  battle_id:
+    type: string
+  battle_duration_sec:
+    type: integer
+    min: 1
+    max: 7199
+  battle_result:
+    type: string
+  dungeon_id:
+    type: string
+  gacha_pool_id:
+    type: string
+  gacha_count:
+    type: integer
+    min: 1
+    max: 100
+  gacha_cost:
+    type: integer
+    min: 0
+  item_rarity:
+    type: string
+  order_id:
+    type: string
+  pay_amount:
+    type: number
+    min: 0.01
+  currency:
+    type: string
+  product_id:
+    type: string
